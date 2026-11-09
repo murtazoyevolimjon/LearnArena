@@ -1,0 +1,365 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ Enumlar ============
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Difficulty {
+  JUNIOR
+  MIDDLE
+  SENIOR
+}
+
+enum QStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum QType {
+  OPEN
+  MCQ
+  TRUE_FALSE
+  BUG
+  FILL_BLANK
+  ORDER
+  MATCH
+}
+
+enum CardStatus {
+  NEW
+  LEARNING
+  REVIEW
+  MASTERED
+}
+
+enum ImportStatus {
+  UPLOADED
+  EXTRACTING
+  PROCESSING
+  REVIEW
+  PUBLISHED
+  FAILED
+}
+
+enum GameType {
+  BLITZ
+  TEAM_BATTLE
+  FIND_BUG
+  FILL_BLANK
+  ORDER_STEPS
+  MATCH
+  TF_ELIMINATION
+  BOSS_FIGHT
+  AI_JUDGE
+  TOURNAMENT
+}
+
+enum RoomStatus {
+  LOBBY
+  RUNNING
+  FINISHED
+  CLOSED
+}
+
+enum AttemptMode {
+  PRACTICE
+  FLASHCARD
+  MOCK
+  AI_GRADE
+}
+
+// ============ Foydalanuvchilar va auth ============
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  username     String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  isBlocked    Boolean   @default(false)
+  locale       String    @default("uz")
+  aiDailyLimit Int? // null = global standart limit
+  createdAt    DateTime  @default(now())
+  lastSeenAt   DateTime?
+
+  refreshTokens     RefreshToken[]
+  questionsCreated  Question[]
+  decks             Deck[]
+  flashcardProgress FlashcardProgress[]
+  attempts          Attempt[]
+  mockInterviews    MockInterview[]
+  hostedRooms       GameRoom[]
+  gameResults       GameResult[]
+  pdfImports        PdfImport[]
+  aiUsage           AiUsageLog[]
+  activity          ActivityLog[]
+  auditLogs         AuditLog[]
+
+  @@index([createdAt])
+}
+
+// Refresh token aylantiriladi (rotation). Bir "oila" (familyId) ichida eski token
+// qayta ishlatilsa, butun oila bekor qilinadi (o'g'irlanganlikni aniqlash).
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  familyId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+// ============ Kontent ============
+model Topic {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String?
+  icon        String?
+  parentId    String?
+  order       Int     @default(0)
+
+  parent    Topic?     @relation("TopicTree", fields: [parentId], references: [id])
+  children  Topic[]    @relation("TopicTree")
+  questions Question[]
+}
+
+model Question {
+  id          String     @id @default(cuid())
+  topicId     String
+  type        QType      @default(OPEN)
+  text        String
+  answer      String
+  explanation String?
+  codeSnippet String?
+  difficulty  Difficulty @default(JUNIOR)
+  lang        String     @default("uz")
+  tags        String[]
+  status      QStatus    @default(DRAFT)
+  // MCQ / TRUE_FALSE: { options: string[4], correctIndex: number }
+  choices     Json?
+  // Boshqa o'yinlar uchun: xato qator, bo'sh joylar, qadamlar, juftliklar
+  gamePayload Json?
+  contentHash String // normallashtirilgan matn hashi (aniq dublikatni topish uchun)
+  importId    String?
+  createdById String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  topic     Topic               @relation(fields: [topicId], references: [id])
+  createdBy User                @relation(fields: [createdById], references: [id])
+  import    PdfImport?          @relation(fields: [importId], references: [id])
+  decks     DeckQuestion[]
+  progress  FlashcardProgress[]
+  attempts  Attempt[]
+
+  @@index([topicId, difficulty, status])
+  @@index([contentHash])
+  @@index([importId])
+}
+
+model Deck {
+  id       String  @id @default(cuid())
+  ownerId  String?
+  title    String
+  isSystem Boolean @default(false)
+
+  owner     User?          @relation(fields: [ownerId], references: [id])
+  questions DeckQuestion[]
+}
+
+model DeckQuestion {
+  deckId     String
+  questionId String
+  position   Int    @default(0)
+
+  deck     Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([deckId, questionId])
+}
+
+// ============ O'rganish jarayoni ============
+model FlashcardProgress {
+  userId         String
+  questionId     String
+  status         CardStatus @default(NEW)
+  repetitions    Int        @default(0)
+  intervalDays   Int        @default(0)
+  easeFactor     Float      @default(2.5)
+  nextReviewAt   DateTime   @default(now())
+  lastReviewedAt DateTime?
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, questionId])
+  @@index([userId, nextReviewAt])
+}
+
+model Attempt {
+  id              String      @id @default(cuid())
+  userId          String
+  questionId      String
+  mode            AttemptMode
+  isCorrect       Boolean?
+  score           Int?
+  userAnswer      String?
+  aiFeedback      Json?
+  timeMs          Int?
+  mockInterviewId String?
+  createdAt       DateTime    @default(now())
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question      Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  mockInterview MockInterview? @relation(fields: [mockInterviewId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([questionId])
+}
+
+model MockInterview {
+  id            String      @id @default(cuid())
+  userId        String
+  topicId       String?
+  difficulty    Difficulty?
+  status        String      @default("ACTIVE")
+  finalFeedback Json?
+  createdAt     DateTime    @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempts Attempt[]
+}
+
+// ============ O'yinlar ============
+model GameRoom {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  hostId    String
+  gameType  GameType
+  topicId   String?
+  settings  Json       @default("{}")
+  status    RoomStatus @default(LOBBY)
+  createdAt DateTime   @default(now())
+
+  host     User          @relation(fields: [hostId], references: [id])
+  sessions GameSession[]
+
+  @@index([status])
+}
+
+model GameSession {
+  id         String    @id @default(cuid())
+  roomId     String
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  roundCount Int       @default(0)
+
+  room    GameRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  results GameResult[]
+}
+
+model GameResult {
+  id            String  @id @default(cuid())
+  sessionId     String
+  userId        String
+  teamId        String?
+  score         Int
+  rank          Int
+  correctCount  Int     @default(0)
+  avgResponseMs Int?
+
+  session GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model Tournament {
+  id        String   @id @default(cuid())
+  topicId   String
+  weekStart DateTime
+  status    String   @default("OPEN")
+
+  @@unique([topicId, weekStart])
+}
+
+// ============ PDF import, AI, faollik, audit ============
+model PdfImport {
+  id                String       @id @default(cuid())
+  adminId           String
+  filename          String
+  storagePath       String
+  status            ImportStatus @default(UPLOADED)
+  pageCount         Int          @default(0)
+  chunkCount        Int          @default(0)
+  questionsFound    Int          @default(0)
+  duplicatesSkipped Int          @default(0)
+  error             String?
+  createdAt         DateTime     @default(now())
+
+  admin     User       @relation(fields: [adminId], references: [id])
+  questions Question[]
+}
+
+model AiUsageLog {
+  id           String   @id @default(cuid())
+  userId       String
+  feature      String
+  model        String
+  inputTokens  Int
+  outputTokens Int
+  costUsd      Decimal  @db.Decimal(10, 6)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// Kuniga bitta qator per foydalanuvchi: DAU/WAU/MAU shu jadvaldan hisoblanadi
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String
+  day        DateTime @db.Date
+  lastSeenAt DateTime
+  requests   Int      @default(1)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@index([day])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  adminId   String
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id])
+
+  @@index([createdAt])
+  @@index([adminId])
+}

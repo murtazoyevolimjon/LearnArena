@@ -1,0 +1,34 @@
+{
+  "app": { "name": "LearnArena", "tagline": "Intervyu va imtihonga savol-javob, flashcard va o'yinlar orqali tayyorlaning" },
+  "nav": { "home": "Bosh sahifa", "admin": "Admin panel", "logout": "Chiqish", "login": "Kirish", "register": "Ro'yxatdan o'tish" },
+  "theme": { "toLight": "Yorug' rejimga o'tish", "toDark": "Qorong'i rejimga o'tish" },
+  "auth": {
+    "loginTitle": "Hisobingizga kiring",
+    "registerTitle": "Yangi hisob yarating",
+    "email": "Email",
+    "username": "Foydalanuvchi nomi",
+    "password": "Parol",
+    "passwordHint": "Kamida 8 belgi, harf va raqam bilan",
+    "submitLogin": "Kirish",
+    "submitRegister": "Ro'yxatdan o'tish",
+    "loading": "Kuting...",
+    "noAccount": "Hisobingiz yo'qmi?",
+    "haveAccount": "Hisobingiz bormi?",
+    "errors": {
+      "INVALID_CREDENTIALS": "Email yoki parol noto'g'ri",
+      "ACCOUNT_BLOCKED": "Hisobingiz bloklangan",
+      "RATE_LIMITED": "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring",
+      "CONFLICT": "Bu email yoki foydalanuvchi nomi band",
+      "NETWORK": "Serverga ulanib bo'lmadi. Internetni tekshiring",
+      "UNKNOWN": "Xatolik yuz berdi. Qayta urinib ko'ring"
+    }
+  },
+  "home": {
+    "welcome": "Xush kelibsiz, {{name}}!",
+    "role": "Rolingiz: {{role}}",
+    "soon": "Mavzular, flashcardlar va o'yinlar keyingi bosqichlarda qo'shiladi."
+  },
+  "admin": { "title": "Admin panel", "soon": "Analitika va kontent boshqaruvi (c) bosqichida qo'shiladi.", "roleOk": "Admin huquqi tasdiqlandi." },
+  "roles": { "USER": "Foydalanuvchi", "ADMIN": "Administrator" },
+  "common": { "loadingPage": "Yuklanmoqda...", "notFound": "Sahifa topilmadi", "backHome": "Bosh sahifaga qaytish", "forbidden": "Bu sahifaga kirish huquqingiz yo'q" }
+}

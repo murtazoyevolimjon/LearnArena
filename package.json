@@ -1,0 +1,15 @@
+{
+  "name": "learnarena",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev:api": "npm run dev -w @learnarena/api",
+    "dev:web": "npm run dev -w @learnarena/web",
+    "build": "npm run build -w @learnarena/api && npm run build -w @learnarena/web",
+    "typecheck": "npm run typecheck -w @learnarena/shared && npm run typecheck -w @learnarena/api && npm run typecheck -w @learnarena/web",
+    "test": "npm run test -w @learnarena/api",
+    "db:migrate": "npm run prisma:migrate -w @learnarena/api",
+    "db:seed": "npm run prisma:seed -w @learnarena/api"
+  }
+}
