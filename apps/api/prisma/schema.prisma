@@ -81,17 +81,28 @@ enum AttemptMode {
 // ============ Foydalanuvchilar va auth ============
 model User {
   id           String    @id @default(cuid())
-  email        String    @unique
-  username     String    @unique
+  // Foydalanuvchi email YOKI Telegram bilan ro'yxatdan o'tadi (kamida bittasi bo'ladi).
+  // Postgres'da bir nechta NULL unique'ni buzmaydi.
+  email            String?   @unique
+  telegramUsername String?   @unique // kichik harfda, "@"siz. Foydalanuvchi o'zgartirishi mumkin
+  telegramId       String?   @unique // bot bilan suhbat (chat) ID si: o'zgarmas haqiqiy identifikator
+  // Ko'rinadigan ism. Noyob EMAS: ismlar takrorlanishi mumkin.
+  username     String
+  // Noyob @handle: ism asosida avtomatik yaratiladi (reyting, o'yin, do'stlarni ajratish uchun)
+  handle       String    @unique
   passwordHash String
   role         Role      @default(USER)
   isBlocked    Boolean   @default(false)
   locale       String    @default("uz")
   aiDailyLimit Int? // null = global standart limit
+  // Kod bilan tasdiqlangan payt (email yoki Telegram orqali). null = hali tasdiqlanmagan
+  verifiedAt   DateTime?
   createdAt    DateTime  @default(now())
   lastSeenAt   DateTime?
 
   refreshTokens     RefreshToken[]
+  verificationCodes VerificationCode[]
+  telegramLinks     TelegramLink[]
   questionsCreated  Question[]
   decks             Deck[]
   flashcardProgress FlashcardProgress[]
@@ -122,6 +133,43 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+}
+
+enum CodeChannel {
+  EMAIL
+  TELEGRAM
+}
+
+// Email yoki Telegram orqali yuboriladigan bir martalik kod (kirish va ro'yxatdan o'tish uchun).
+// Kodning o'zi emas, HMAC hashi saqlanadi.
+model VerificationCode {
+  id         String        @id @default(cuid())
+  userId     String
+  channel    CodeChannel
+  codeHash   String
+  attempts   Int           @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// Telegram botni hisobga ulash havolasi: t.me/<bot>?start=<token>.
+// Faqat tokenning hashi saqlanadi, bir marta ishlatiladi.
+model TelegramLink {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // ============ Kontent ============
@@ -156,6 +204,8 @@ model Question {
   // Boshqa o'yinlar uchun: xato qator, bo'sh joylar, qadamlar, juftliklar
   gamePayload Json?
   contentHash String // normallashtirilgan matn hashi (aniq dublikatni topish uchun)
+  // Javobni AI yozgan bo'lsa true: admin nashr qilishdan oldin ko'rib chiqishi kerak
+  aiGenerated Boolean    @default(false)
   importId    String?
   createdById String
   createdAt   DateTime   @default(now())
@@ -309,6 +359,11 @@ model PdfImport {
   status            ImportStatus @default(UPLOADED)
   pageCount         Int          @default(0)
   chunkCount        Int          @default(0)
+  processedChunks   Int          @default(0) // jarayon ko'rsatkichi (progress bar uchun)
+  topicId           String? // import qilingan savollar tushadigan mavzu
+  defaultDifficulty Difficulty?
+  useAi             Boolean      @default(true)
+  generateAnswers   Boolean      @default(true) // javobi yo'q savollarga AI javob yozsinmi
   questionsFound    Int          @default(0)
   duplicatesSkipped Int          @default(0)
   error             String?

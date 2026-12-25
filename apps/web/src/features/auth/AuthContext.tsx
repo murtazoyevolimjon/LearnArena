@@ -1,13 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { AuthResponse, LoginInput, RegisterInput, UserDto } from '@learnarena/shared';
+import type { AuthResponse, CodeRequiredResponse, LoginInput, LoginResponse, RegisterInput, UserDto } from '@learnarena/shared';
 import { api, refreshSession, setAccessToken, setSessionExpiredHandler } from '../../lib/api';
 
 interface AuthState {
   user: UserDto | null;
   /** Ilova ochilganda sessiya tiklanayotgan payt */
   loading: boolean;
-  login: (input: LoginInput) => Promise<void>;
-  register: (input: RegisterInput) => Promise<void>;
+  /** Parol to'g'ri bo'lsa sessiya ochiladi (null). Hisob hali tasdiqlanmagan bo'lsa kod so'raladi. */
+  login: (input: LoginInput) => Promise<CodeRequiredResponse | null>;
+  /** Hisob yaratiladi va kod yuboriladi (hali kirilmaydi) */
+  register: (input: RegisterInput) => Promise<CodeRequiredResponse>;
+  /** Kod to'g'ri bo'lsa sessiya ochiladi */
+  verifyCode: (identifier: string, code: string) => Promise<void>;
+  resendCode: (identifier: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -38,11 +43,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = useCallback(async (input: LoginInput) => {
-    apply((await api.post<AuthResponse>('/auth/login', input)).data);
+    const { data } = await api.post<LoginResponse>('/auth/login', input);
+    if ('accessToken' in data) {
+      apply(data);
+      return null;
+    }
+    return data;
   }, []);
 
-  const register = useCallback(async (input: RegisterInput) => {
-    apply((await api.post<AuthResponse>('/auth/register', input)).data);
+  const register = useCallback(
+    async (input: RegisterInput) => (await api.post<CodeRequiredResponse>('/auth/register', input)).data,
+    [],
+  );
+
+  const verifyCode = useCallback(async (identifier: string, code: string) => {
+    apply((await api.post<AuthResponse>('/auth/verify', { identifier, code })).data);
+  }, []);
+
+  const resendCode = useCallback(async (identifier: string) => {
+    await api.post('/auth/resend', { identifier });
   }, []);
 
   const logout = useCallback(async () => {
@@ -55,7 +74,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading, login, register, logout]);
+  const value = useMemo(
+    () => ({ user, loading, login, register, verifyCode, resendCode, logout }),
+    [user, loading, login, register, verifyCode, resendCode, logout],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

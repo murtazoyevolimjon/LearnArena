@@ -22,6 +22,13 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err?.type === 'entity.too.large') {
     return res.status(413).json({ error: { code: 'TOO_LARGE', message: 'So\'rov hajmi juda katta' } });
   }
+  // multer (fayl yuklash) xatolari
+  if (err?.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: { code: 'TOO_LARGE', message: 'Fayl juda katta (eng ko\'pi 10 MB)' } });
+    }
+    return res.status(400).json({ error: { code: 'BAD_UPLOAD', message: 'Faylni yuklashda xatolik. Faqat bitta fayl yuboring.' } });
+  }
 
   // Kutilmagan xato: tafsilotni faqat logga yozamiz, mijozga ichki ma'lumot bermaymiz.
   logger.error({ err, path: req.path }, 'Kutilmagan xato');

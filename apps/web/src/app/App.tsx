@@ -4,22 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Layout } from '../components/Layout';
 import { GuestOnly, PageSpinner, RequireAdmin, RequireAuth } from '../components/guards';
 import { AuthPage } from '../features/auth/AuthPage';
-import { useAuth } from '../features/auth/AuthContext';
+import { FlashcardsPage } from '../features/learn/FlashcardsPage';
+import { HomePage } from '../features/learn/HomePage';
+import { PracticePage } from '../features/learn/PracticePage';
+import { TopicPage, TopicsPage } from '../features/learn/TopicsPages';
 
 // Admin panel alohida bundle: oddiy foydalanuvchilar uni yuklab olmaydi
 const AdminHome = lazy(() => import('../admin/AdminHome'));
-
-function Home() {
-  const { t } = useTranslation();
-  const { user } = useAuth();
-  return (
-    <div className="card">
-      <h1 className="text-2xl font-bold">{t('home.welcome', { name: user?.username })}</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-400">{t('home.role', { role: t(`roles.${user?.role}`) })}</p>
-      <p className="mt-4">{t('home.soon')}</p>
-    </div>
-  );
-}
 
 function NotFound() {
   const { t } = useTranslation();
@@ -43,7 +34,11 @@ export function App() {
         </Route>
 
         <Route element={<RequireAuth />}>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<HomePage />} />
+          <Route path="/topics" element={<TopicsPage />} />
+          <Route path="/topics/:slug" element={<TopicPage />} />
+          <Route path="/flashcards" element={<FlashcardsPage />} />
+          <Route path="/practice" element={<PracticePage />} />
           <Route element={<RequireAdmin />}>
             <Route
               path="/admin/*"

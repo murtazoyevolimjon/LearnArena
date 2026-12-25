@@ -1,5 +1,5 @@
 import { zodToJsonSchema } from 'zod-to-json-schema';
-import { loginSchema, registerSchema, updateProfileSchema } from '@learnarena/shared';
+import { loginSchema, registerSchema, resendCodeSchema, updateProfileSchema, verifyCodeSchema } from '@learnarena/shared';
 
 // Zod sxemalardan JSON Schema olamiz: validatsiya va hujjat bir manbadan chiqadi.
 const schemaOf = (s: Parameters<typeof zodToJsonSchema>[0]) => {
@@ -24,6 +24,29 @@ const authOk = (description: string, status = '200') => ({
   },
 });
 
+const codeSent = (description: string, status = '200') => ({
+  [status]: {
+    description,
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          properties: {
+            codeRequired: { type: 'boolean', example: true },
+            identifier: { type: 'string', description: 'verify/resend ga qaytarib yuboriladi' },
+            channel: { type: 'string', enum: ['EMAIL', 'TELEGRAM'] },
+            codeLength: { type: 'integer', description: 'Hozir har ikki kanalda 6' },
+            telegramLink: {
+              type: 'string',
+              description: 'Faqat Telegram hisobi botga ulanmagan bo\'lsa: havolani ochib Start bosish kerak',
+            },
+          },
+        },
+      },
+    },
+  },
+});
+
 export const openApiSpec = {
   openapi: '3.0.3',
   info: { title: 'LearnArena API', version: '0.1.0', description: 'Intervyu/imtihon tayyorgarligi platformasi API\'si' },
@@ -34,17 +57,35 @@ export const openApiSpec = {
     '/auth/register': {
       post: {
         tags: ['Auth'],
-        summary: 'Ro\'yxatdan o\'tish',
+        summary: 'Ro\'yxatdan o\'tish, 1-qadam. `email` YOKI `telegram` (bittasi). Emailga 6 xonali kod; Telegramda botga ulash havolasi, keyin bot 6 xonali kodni yuboradi.',
         requestBody: jsonBody('RegisterInput'),
-        responses: { ...authOk('Yaratildi', '201'), 400: errorResponses[400], 409: { description: 'Email yoki nom band' } },
+        responses: { ...codeSent('Kod yuborildi', '202'), 400: errorResponses[400], 409: { description: 'Email band' } },
       },
     },
     '/auth/login': {
       post: {
         tags: ['Auth'],
-        summary: 'Kirish',
+        summary:
+          'Kirish. `identifier` = email yoki Telegram username. Tasdiqlangan hisob uchun darhol tokenlar beriladi (kod so\'ralmaydi). ' +
+          'Hisob hali tasdiqlanmagan bo\'lsa `codeRequired: true` qaytadi va kod yuboriladi.',
         requestBody: jsonBody('LoginInput'),
-        responses: { ...authOk('Muvaffaqiyatli'), 400: errorResponses[400], 401: errorResponses[401], 403: { description: 'Hisob bloklangan' } },
+        responses: { ...authOk('Kirildi (yoki tasdiqlanmagan hisob uchun `codeRequired`)'), 400: errorResponses[400], 401: errorResponses[401], 403: { description: 'Hisob bloklangan' } },
+      },
+    },
+    '/auth/verify': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Kodni tasdiqlash, 2-qadam (kirish va ro\'yxatdan o\'tish uchun umumiy). Tokenlar shu yerda beriladi.',
+        requestBody: jsonBody('VerifyCodeInput'),
+        responses: { ...authOk('Kod to\'g\'ri'), 401: { description: 'INVALID_CODE: kod noto\'g\'ri, muddati tugagan yoki urinishlar tugagan' } },
+      },
+    },
+    '/auth/resend': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Kodni qayta yuborish (60 soniyada bir marta). Email mavjudligi oshkor qilinmaydi.',
+        requestBody: jsonBody('ResendCodeInput'),
+        responses: { 204: { description: 'So\'rov qabul qilindi' } },
       },
     },
     '/auth/refresh': {
@@ -84,6 +125,8 @@ export const openApiSpec = {
     schemas: {
       RegisterInput: schemaOf(registerSchema),
       LoginInput: schemaOf(loginSchema),
+      VerifyCodeInput: schemaOf(verifyCodeSchema),
+      ResendCodeInput: schemaOf(resendCodeSchema),
       UpdateProfileInput: schemaOf(updateProfileSchema),
       Error: {
         type: 'object',

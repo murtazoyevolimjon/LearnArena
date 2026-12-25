@@ -4,15 +4,18 @@ import express from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
-import { Role } from '@learnarena/shared';
 import { env, isProd } from './config/env';
 import { logger } from './config/logger';
 import { openApiSpec } from './config/swagger';
 import { errorHandler, notFoundHandler } from './common/errorHandler';
 import { globalLimiter } from './common/rateLimit';
-import { authenticate, requireRole } from './modules/auth/middleware';
+import { adminRouter } from './modules/admin/routes';
 import { authRouter } from './modules/auth/routes';
 import { meRouter } from './modules/users/routes';
+import { contentRouter } from './modules/content/routes';
+import { flashcardsRouter } from './modules/flashcards/routes';
+import { practiceRouter } from './modules/practice/routes';
+import { progressRouter } from './modules/progress/routes';
 
 export function createApp() {
   const app = express();
@@ -44,11 +47,11 @@ export function createApp() {
   api.get('/health', (_req, res) => res.json({ status: 'ok' }));
   api.use('/auth', authRouter);
   api.use('/me', meRouter);
-  // Admin marshrutlari: har doim authenticate -> requireRole(ADMIN). Keyingi bosqichlarda shu yerga ulanadi.
-  const admin = express.Router();
-  admin.use(authenticate, requireRole(Role.ADMIN));
-  admin.get('/ping', (_req, res) => res.json({ ok: true }));
-  api.use('/admin', admin);
+  api.use(contentRouter); // GET /topics, /questions, /questions/:id
+  api.use('/flashcards', flashcardsRouter);
+  api.use('/practice', practiceRouter);
+  api.use('/progress', progressRouter);
+  api.use('/admin', adminRouter); // ichida: authenticate -> requireRole(ADMIN)
   app.use('/api/v1', api);
 
   app.use(notFoundHandler);

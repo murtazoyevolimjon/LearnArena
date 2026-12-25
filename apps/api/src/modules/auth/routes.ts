@@ -1,5 +1,5 @@
 import { Router, type Response } from 'express';
-import { loginSchema, registerSchema } from '@learnarena/shared';
+import { loginSchema, registerSchema, resendCodeSchema, verifyCodeSchema } from '@learnarena/shared';
 import { isProd, env } from '../../config/env';
 import { asyncHandler, requireAllowedOrigin, validateBody } from '../../common/http';
 import { authLimiter } from '../../common/rateLimit';
@@ -21,14 +21,13 @@ const clearRefreshCookie = (res: Response) => res.clearCookie(REFRESH_COOKIE, { 
 
 export const authRouter = Router();
 
+// Ro'yxatdan o'tish: tokenlar bu yerda berilmaydi, kod yuboriladi (faqat birinchi marta)
 authRouter.post(
   '/register',
   authLimiter,
   validateBody(registerSchema),
   asyncHandler(async (req, res) => {
-    const { refreshToken, ...body } = await service.register(req.body);
-    setRefreshCookie(res, refreshToken);
-    res.status(201).json(body);
+    res.status(202).json(await service.register(req.body));
   }),
 );
 
@@ -37,9 +36,37 @@ authRouter.post(
   authLimiter,
   validateBody(loginSchema),
   asyncHandler(async (req, res) => {
-    const { refreshToken, ...body } = await service.login(req.body);
+    const result = await service.login(req.body);
+    // Tasdiqlangan hisob: darhol sessiya. Tasdiqlanmagan: kod so'raladi (token yo'q).
+    if ('refreshToken' in result) {
+      const { refreshToken, ...body } = result;
+      setRefreshCookie(res, refreshToken);
+      res.json(body);
+      return;
+    }
+    res.json(result);
+  }),
+);
+
+// Kodni tasdiqlash (ro'yxatdan o'tishdan keyin) -> tokenlar
+authRouter.post(
+  '/verify',
+  authLimiter,
+  validateBody(verifyCodeSchema),
+  asyncHandler(async (req, res) => {
+    const { refreshToken, ...body } = await service.verifyCode(req.body);
     setRefreshCookie(res, refreshToken);
     res.json(body);
+  }),
+);
+
+authRouter.post(
+  '/resend',
+  authLimiter,
+  validateBody(resendCodeSchema),
+  asyncHandler(async (req, res) => {
+    await service.resendCode(req.body.identifier);
+    res.status(204).end();
   }),
 );
 

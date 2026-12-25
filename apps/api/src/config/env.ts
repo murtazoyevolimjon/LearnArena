@@ -25,7 +25,22 @@ const schema = z.object({
         .map((o) => o.trim())
         .filter(Boolean),
     ),
+  // AI provayderi. Bo'sh bo'lsa: qaysi kalit berilgan bo'lsa o'sha (ikkalasi bo'lsa Claude).
+  AI_PROVIDER: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['gemini', 'anthropic']).optional()),
+  // Google Gemini (aistudio.google.com, bepul tarifi bor)
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-flash-latest'),
   ANTHROPIC_API_KEY: z.string().optional(),
+  // Claude modeli. Arzonroq variant: claude-haiku-5-5 (taxminan 40 marta arzon), claude-sonnet-5-5.
+  AI_MODEL: z.string().default('claude-opus-5-5'),
+  // Email (SMTP). Gmail: smtp.gmail.com, 465, va "App password" (oddiy parol emas)
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.string().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().default('LearnArena <no-reply@learnarena.uz>'),
+  // Telegram bot (@BotFather dan olinadi). Bo'sh bo'lsa Telegram orqali kirish o'chiq.
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

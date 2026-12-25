@@ -10,17 +10,29 @@ export const asyncHandler =
     fn(req, res, next).catch(next);
   };
 
+const validationError = (error: z.ZodError) =>
+  new AppError(400, 'VALIDATION_ERROR', 'Kiritilgan ma\'lumotlar noto\'g\'ri', error.flatten().fieldErrors);
+
 /** req.body ni Zod sxemasi bilan tekshiradi va tozalangan qiymat bilan almashtiradi. */
 export const validateBody =
   <S extends ZodTypeAny>(schema: S): RequestHandler =>
   (req, _res, next) => {
     const result = schema.safeParse(req.body);
-    if (!result.success) {
-      return next(
-        new AppError(400, 'VALIDATION_ERROR', 'Kiritilgan ma\'lumotlar noto\'g\'ri', result.error.flatten().fieldErrors),
-      );
-    }
+    if (!result.success) return next(validationError(result.error));
     req.body = result.data as z.infer<S>;
+    next();
+  };
+
+/**
+ * Query-parametrlarni tekshiradi (satrlarni son/massivga aylantiradi). Natija `res.locals.query` da:
+ * Express'ning `req.query` ni qayta yozmaymiz, u turlari bo'yicha qat'iy emas.
+ */
+export const validateQuery =
+  <S extends ZodTypeAny>(schema: S): RequestHandler =>
+  (req, res, next) => {
+    const result = schema.safeParse(req.query);
+    if (!result.success) return next(validationError(result.error));
+    res.locals.query = result.data as z.infer<S>;
     next();
   };
 
