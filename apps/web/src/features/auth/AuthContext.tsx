@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { AuthResponse, CodeRequiredResponse, LoginInput, LoginResponse, RegisterInput, UserDto } from '@learnarena/shared';
 import { api, refreshSession, setAccessToken, setSessionExpiredHandler } from '../../lib/api';
 
@@ -21,6 +22,14 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const qc = useQueryClient();
+
+  /** Sessiya tugadi: kesh ham tozalanadi, aks holda shu tabda kirgan boshqa odam oldingi foydalanuvchi ma'lumotini ko'radi */
+  const endSession = useCallback(() => {
+    setAccessToken(null);
+    setUser(null);
+    qc.clear();
+  }, [qc]);
 
   // Sahifa ochilganda cookie'dagi refresh token bilan sessiyani tiklaymiz
   useEffect(() => {
@@ -30,12 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(s?.user ?? null);
       setLoading(false);
     });
-    setSessionExpiredHandler(() => setUser(null));
+    setSessionExpiredHandler(endSession);
     return () => {
       alive = false;
       setSessionExpiredHandler(null);
     };
-  }, []);
+  }, [endSession]);
 
   const apply = (data: AuthResponse) => {
     setAccessToken(data.accessToken);
@@ -69,10 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.post('/auth/logout');
     } finally {
       // Server javob bermasa ham mijoz tomonda chiqamiz
-      setAccessToken(null);
-      setUser(null);
+      endSession();
     }
-  }, []);
+  }, [endSession]);
 
   const value = useMemo(
     () => ({ user, loading, login, register, verifyCode, resendCode, logout }),
